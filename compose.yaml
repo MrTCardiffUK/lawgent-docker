@@ -1,0 +1,32 @@
+services:
+  lawgent:
+    image: ghcr.io/mrtcardiffuk/lawgent-docker:${IMAGE_TAG:-latest}
+    platform: linux/amd64
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:8010:8010"
+    environment:
+      OPENAI_BASE_URL: ${OMLX_BASE_URL:?Set OMLX_BASE_URL in Portainer}
+      OPENAI_API_KEY: ${OMLX_API_KEY:?Set OMLX_API_KEY in Portainer}
+      OPENAI_MODEL: ${OMLX_MODEL:?Set OMLX_MODEL in Portainer}
+      OPENAI_FAST_MODEL: ${OMLX_MODEL:?Set OMLX_MODEL in Portainer}
+      OPENAI_REASONING_EFFORT: none
+      LEGAL_HELPER_MY_CATALOGUE: "0"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  data:

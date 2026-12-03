@@ -1,1 +1,55 @@
-# lawgent-docker
+# Lawgent Docker packaging
+
+Dedicated Linux AMD64, CPU-only image for [WenzhuoXu/lawgent](https://github.com/WenzhuoXu/lawgent). This repository packages upstream source; it does not run an inference server. Python dependencies and compiled frontend assets are installed at build time. No private endpoint, model ID or credential is included in the image or build arguments.
+
+## Portainer deployment
+
+1. Wait for the first successful **Build, test and publish** run on `main`. The image is `ghcr.io/mrtcardiffuk/lawgent-docker:latest`.
+2. Set the GHCR package visibility to public if anonymous pulls are wanted. A public source repository does not automatically make its package public. Alternatively configure a GHCR registry credential in Portainer with read-only package access.
+3. Create a Docker Standalone stack in Portainer and paste `compose.yaml`. Add the variables from `.env.example` in Portainer's environment settings, replacing the generic placeholders there. Do not commit a populated environment file.
+4. Set `OMLX_BASE_URL` to your remote inference server's URL **including `/v1`**, and `OMLX_API_KEY` to its API key. If your server deliberately has authentication disabled, supply a non-secret placeholder because the client requires a value. Set `OMLX_MODEL` to an exact model ID from that server.
+5. Default binding is loopback. To reach it from your LAN, set `BIND_ADDRESS` to the NAS's LAN interface address. Browse to port **8010**. These upstream interfaces are not an authentication boundary; use a private network or an authenticated reverse proxy.
+
+The stack uses a named `/data` volume, UID/GID 10001, a read-only image filesystem, writable `/tmp`, no added Linux capabilities, and a health check. New Docker named volumes inherit the image's ownership. If substituting a bind mount, pre-create it writable by UID/GID 10001. Back up `/data` before updates. This example targets standalone Docker Compose, not Swarm.
+
+Environment credentials are runtime configuration and visible to Docker/Portainer administrators. Never put them in a Dockerfile, image build argument, repository secret intended for image baking, or screenshot of a stack. No custom GitHub secrets are required to build: publishing uses the short-lived `GITHUB_TOKEN`.
+
+## Automatic source updates and security rebuilds
+
+- Pull requests and pushes to `main` build the exact source SHA in `upstream.json`.
+- Daily scheduled builds (04:17 UTC, Monday–Saturday) resolve upstream's default branch HEAD to an immutable 40-character SHA, then fetch and build that exact source revision. Sunday at 04:17 UTC performs the weekly security rebuild. Scheduled and manually dispatched builds pull fresh base images and bypass build cache, refreshing Python and OS dependencies. GitHub may delay schedules.
+- Every build compiles the frontend, runs `pip check`, starts the image without network access, tests its dashboard, checks non-root/CPU-only operation, and checks persistence across restart.
+- Trivy produces an advisory vulnerability report. Findings do **not** block publication; scanner failures and build/test failures do. Review the retained reports before adopting an image in a sensitive environment. A rebuild cannot fix vulnerabilities for which upstream has no patched dependency.
+- Only passing trusted `main` builds publish. PRs never log in to GHCR or publish. The exact locally tested image is pushed; no untested second build is published.
+- Tags are `latest` and `upstream-<12-character SHA>-build-<run ID>-<attempt>`. Source revision labels, packaging revision labels and the dependency inventory in `/opt/dependencies.txt` identify what was built. Each build's reports are retained for 30 days.
+- Scheduled updates track upstream development HEAD automatically, not only releases. A failing update leaves the previously published `latest` intact. This is intentional automatic delivery, not a guarantee of application-level compatibility with every local model.
+- Dependabot opens weekly updates for actions and base-image declarations. Actions are pinned to commit SHAs.
+
+Schedules only run once the workflow is on the default branch; GitHub can disable schedules on inactive public repositories. Enable Actions and grant workflow package-write permission if organization policy restricts it. Monitor failed workflow notifications.
+
+Portainer does not itself replace a running container when GHCR changes. Configure your own WUD trigger to redeploy this stack, or use Portainer's pull-and-redeploy option. No private WUD settings or credentials are supplied here. For controlled rollouts and rollback, set `IMAGE_TAG` to an immutable build tag (or pin an image digest) instead of `latest`, then redeploy. Restore the volume backup if upstream changed stored data incompatibly.
+
+## Local build and validation
+
+```sh
+docker build --pull --platform linux/amd64 -t lawgent-test .
+bash tests/smoke.sh lawgent-test
+```
+
+`UPSTREAM_REF` accepts a full source commit SHA only. Changing it is a build-time source selection, never a place for connection details. Node 24 compiles the UI; Python 3.11 runs the service. CPU PyTorch is installed from the CPU wheel index and constrained during dependency resolution. No CUDA runtime or GPU reservation is used. Runtime language-model inference goes to your external endpoint; no language-model weights are baked in.
+
+The offline smoke test proves installation-free startup, static UI serving, CPU-only packages and writable persistent state. It does not prove a real inference request, tool loop, or every optional benchmark/document extension against your private server. Perform that deployment acceptance test using runtime-only configuration. Dataset downloads, legal-source retrieval and inference still require runtime networking.
+
+## Upstream and licensing
+
+Upstream source and its license notices are retained in the build. Lawgent is MIT licensed. Third-party libraries and system packages retain their respective licenses. This packaging repository is independent of upstream and does not imply endorsement.
+
+## Lawgent remote inference profile
+
+`MODEL_PROVIDER=openai` uses the SDK's deployment-only `OPENAI_BASE_URL`. Both the main and fast model use `OMLX_MODEL`. Lawgent calls **`/v1/responses`**, so the remote server must support Responses API streaming and the selected model's tool calls; a Chat Completions-only endpoint is insufficient. oMLX introduced Responses support in [v0.2.8](https://github.com/jundot/omlx/issues/138); use a current compatible server and validate an actual chat/tool turn before enabling automatic redeployment.
+
+The packaging config uses UK jurisdiction, English and OSCOLA. Claude subscription background learning, hosted OpenAI web search/file search and the background Malaysian catalogue are disabled. Direct legal-source connectors remain available. The MCP registry is empty so startup cannot install arbitrary `npx` dependencies. No source-code patches are applied.
+
+Graphviz, LibreOffice, Poppler, Tesseract, fonts, FFmpeg and WeasyPrint system libraries are baked in for common document operations. Optional D2/Mermaid rendering, external ppt-master skills, local embedding/RAG models, custom MCP servers and Claude Code subscription workflows are outside this remote-only profile. They are not silently installed at startup. Add any needed optional tools in a reviewed derived image, not a startup command. Some tools may report unavailable until their optional service or package is configured.
+
+State, logs, outputs and caches persist in `/data`. Mount a reviewed custom config at `/opt/app/config.yaml:ro` if overriding packaging defaults; keep secrets in runtime configuration. Legal outputs require human review; packaging does not change upstream's accuracy limitations.
