@@ -1,17 +1,22 @@
 import json
 from html.parser import HTMLParser
 from urllib.request import urlopen
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 base = "http://127.0.0.1:8010/"
 class Assets(HTMLParser):
     paths = []
+    font_stylesheets = []
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "script" and attrs.get("src"):
             self.paths.append(attrs["src"])
         if tag == "link" and attrs.get("rel") == "stylesheet":
-            self.paths.append(attrs["href"])
+            href = attrs["href"]
+            if urlparse(href).hostname == "fonts.googleapis.com":
+                self.font_stylesheets.append(href)
+            else:
+                self.paths.append(href)
 p = Assets()
 p.feed(urlopen(base, timeout=5).read().decode())
 assert p.paths, "UI references no compiled assets"
