@@ -1,0 +1,16 @@
+# Packaging defaults only: connection details belong in deployment settings.
+provider: openai
+default_jurisdiction: UK
+secondary_jurisdictions: [US, EU]
+default_language: en
+citation_style: oscola
+active_domain_packs: []
+learning_enabled: false
+learning_ranker: keyword
+enable_web_search: false
+enable_web_fetch: false
+enable_cite_check: true
+verify_before_reveal: true
+outputs_dir: /data/outputs
+state_dir: /data/state
+logs_dir: /data/logs

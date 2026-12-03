@@ -1,0 +1,57 @@
+# syntax=docker/dockerfile:1
+ARG PYTHON_IMAGE=python:3.11-slim-bookworm
+ARG NODE_IMAGE=node:24-bookworm-slim
+FROM ${NODE_IMAGE} AS source
+ARG UPSTREAM_REF=070f1a08d6d300ee532d7c019371978f2b9ad0e8
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN echo "$UPSTREAM_REF" | grep -Eq '^[0-9a-f]{40}$' \
+ && git init /src && cd /src \
+ && git remote add origin https://github.com/WenzhuoXu/lawgent.git \
+ && git fetch --depth 1 origin "$UPSTREAM_REF" && git checkout --detach FETCH_HEAD \
+ && test "$(git rev-parse HEAD)" = "$UPSTREAM_REF" && rm -rf .git
+WORKDIR /src
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+RUN npm ci --no-audit --no-fund && npm run build && rm -rf node_modules
+
+FROM ${PYTHON_IMAGE} AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential git && rm -rf /var/lib/apt/lists/*
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH" PIP_NO_CACHE_DIR=1
+COPY --from=source /src /opt/app
+WORKDIR /opt/app
+RUN pip install --upgrade pip setuptools wheel \
+ && pip install torch --index-url https://download.pytorch.org/whl/cpu \
+ && pip freeze | grep '^torch==' > /tmp/cpu-constraints.txt \
+ && pip install -c /tmp/cpu-constraints.txt '.' \
+ && pip check \
+ && pip freeze > /opt/dependencies.txt
+
+FROM ${PYTHON_IMAGE} AS runtime
+ARG UPSTREAM_REF=070f1a08d6d300ee532d7c019371978f2b9ad0e8
+LABEL org.opencontainers.image.source="https://github.com/MrTCardiffUK/lawgent-docker" \
+      org.opencontainers.image.title="lawgent CPU packaging" \
+      io.github.upstream.repository="WenzhuoXu/lawgent" \
+      io.github.upstream.revision="$UPSTREAM_REF"
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini libgomp1 graphviz poppler-utils tesseract-ocr libreoffice-writer libreoffice-impress fonts-dejavu-core fonts-noto-cjk libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 libgl1 libglib2.0-0 ffmpeg \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --gid 10001 app && useradd --uid 10001 --gid app --create-home app \
+ && mkdir -p /data && chown app:app /data
+COPY --from=builder /opt/venv /opt/venv
+COPY --from=builder /opt/dependencies.txt /opt/dependencies.txt
+COPY --from=source /src /opt/app
+COPY container/config.yaml /opt/app/config.yaml
+COPY container/mcp.json /opt/app/.mcp.json
+ENV PYTHONPATH=/opt/app MODEL_PROVIDER=openai LEGAL_HELPER_LEARNING=0 \
+    LEGAL_HELPER_ENABLE_WEB_SEARCH=0 LEGAL_HELPER_ENABLE_WEB_FETCH=0 \
+    LEGAL_HELPER_OUTPUTS_DIR=/data/outputs LEGAL_HELPER_STATE_DIR=/data/state \
+    LEGAL_HELPER_LOGS_DIR=/data/logs
+ENV PATH="/opt/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    HOME=/data XDG_CACHE_HOME=/data/cache HF_HOME=/data/cache/huggingface \
+    MODELSCOPE_CACHE=/data/cache/modelscope CUDA_VISIBLE_DEVICES=""
+COPY container/healthcheck.py /usr/local/bin/healthcheck.py
+WORKDIR /opt/app
+USER 10001:10001
+EXPOSE 8010
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 CMD ["python", "/usr/local/bin/healthcheck.py"]
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python", "-m", "legal_helper", "serve", "--host", "0.0.0.0", "--port", "8010"]
