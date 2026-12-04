@@ -2,3 +2,6 @@
 !Dockerfile
 !container/
 !container/**
+
+!tests/
+!tests/fast_endpoint.py
