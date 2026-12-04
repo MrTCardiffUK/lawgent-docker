@@ -20,7 +20,9 @@ ENV PATH="/opt/venv/bin:$PATH" PIP_NO_CACHE_DIR=1
 COPY --from=source /src /opt/app
 WORKDIR /opt/app
 COPY container/patch_fast_endpoint.py /tmp/patch_fast_endpoint.py
-RUN python /tmp/patch_fast_endpoint.py /opt/app
+COPY container/patch_runtime_models.py /tmp/patch_runtime_models.py
+RUN python /tmp/patch_fast_endpoint.py /opt/app \
+ && python /tmp/patch_runtime_models.py /opt/app
 RUN pip install --upgrade pip setuptools wheel \
  && pip install torch --index-url https://download.pytorch.org/whl/cpu \
  && pip freeze | grep '^torch==' > /tmp/cpu-constraints.txt \
