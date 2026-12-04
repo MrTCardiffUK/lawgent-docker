@@ -19,12 +19,16 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH" PIP_NO_CACHE_DIR=1
 COPY --from=source /src /opt/app
 WORKDIR /opt/app
+COPY container/patch_fast_endpoint.py /tmp/patch_fast_endpoint.py
+RUN python /tmp/patch_fast_endpoint.py /opt/app
 RUN pip install --upgrade pip setuptools wheel \
  && pip install torch --index-url https://download.pytorch.org/whl/cpu \
  && pip freeze | grep '^torch==' > /tmp/cpu-constraints.txt \
  && pip install -c /tmp/cpu-constraints.txt '.' \
  && pip check \
  && pip freeze > /opt/dependencies.txt
+COPY tests/fast_endpoint.py /tmp/fast_endpoint.py
+RUN PYTHONPATH=/opt/app python /tmp/fast_endpoint.py
 
 FROM ${PYTHON_IMAGE} AS runtime
 ARG UPSTREAM_REF=070f1a08d6d300ee532d7c019371978f2b9ad0e8
@@ -38,7 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && mkdir -p /data && chown app:app /data
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /opt/dependencies.txt /opt/dependencies.txt
-COPY --from=source /src /opt/app
+COPY --from=builder /opt/app /opt/app
 COPY container/config.yaml /opt/app/config.yaml
 COPY container/mcp.json /opt/app/.mcp.json
 ENV PYTHONPATH=/opt/app MODEL_PROVIDER=openai LEGAL_HELPER_LEARNING=0 \
