@@ -7,7 +7,7 @@ docker run -d --name "$name" --network none --read-only --tmpfs /tmp:rw,size=1g 
   --cap-drop ALL --security-opt no-new-privileges \
   -e LEGAL_HELPER_SKIP_SOURCE_HEALTH=1 -e LEGAL_HELPER_MY_CATALOGUE=0 \
   -e OPENAI_API_KEY=test-only-not-a-secret -e OPENAI_BASE_URL=http://127.0.0.1:1/v1 \
-  -e OPENAI_MODEL=test-model -e OPENAI_FAST_MODEL=test-model \
+  -e OPENAI_MODEL=test-model -e OPENAI_FAST_MODEL=test-fast-model \
   --mount type=volume,destination=/data "$image"
 ready=false
 for attempt in $(seq 1 90); do
