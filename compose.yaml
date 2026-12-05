@@ -5,6 +5,7 @@ services:
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:8010:8010"
     environment:
+      LEGAL_HELPER_CONFIG_DIR: /config
       OPENAI_BASE_URL: ${OMLX_BASE_URL:?Set OMLX_BASE_URL in Portainer}
       OPENAI_API_KEY: ${OMLX_API_KEY:?Set OMLX_API_KEY in Portainer}
       OPENAI_MODEL: ${OMLX_MODEL:?Set OMLX_MODEL in Portainer}
@@ -15,6 +16,7 @@ services:
       LEGAL_HELPER_MY_CATALOGUE: "0"
     volumes:
       - data:/data
+      - config:/config
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -31,3 +33,4 @@ services:
         max-file: "3"
 volumes:
   data:
+  config:

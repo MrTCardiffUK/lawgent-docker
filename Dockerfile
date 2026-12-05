@@ -21,8 +21,10 @@ COPY --from=source /src /opt/app
 WORKDIR /opt/app
 COPY container/patch_fast_endpoint.py /tmp/patch_fast_endpoint.py
 COPY container/patch_runtime_models.py /tmp/patch_runtime_models.py
+COPY container/patch_config_directory.py /tmp/patch_config_directory.py
 RUN python /tmp/patch_fast_endpoint.py /opt/app \
- && python /tmp/patch_runtime_models.py /opt/app
+ && python /tmp/patch_runtime_models.py /opt/app \
+ && python /tmp/patch_config_directory.py /opt/app
 RUN pip install --upgrade pip setuptools wheel \
  && pip install torch --index-url https://download.pytorch.org/whl/cpu \
  && pip freeze | grep '^torch==' > /tmp/cpu-constraints.txt \
@@ -41,14 +43,16 @@ LABEL org.opencontainers.image.source="https://github.com/MrTCardiffUK/lawgent-d
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini libgomp1 graphviz poppler-utils tesseract-ocr libreoffice-writer libreoffice-impress fonts-dejavu-core fonts-noto-cjk libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 libgl1 libglib2.0-0 ffmpeg \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --gid 10001 app && useradd --uid 10001 --gid app --create-home app \
- && mkdir -p /data && chown app:app /data
+ && mkdir -p /data /config && chown app:app /data /config
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /opt/dependencies.txt /opt/dependencies.txt
 COPY --from=builder /opt/app /opt/app
 COPY container/config.yaml /opt/app/config.yaml
 COPY container/mcp.json /opt/app/.mcp.json
-ENV PYTHONPATH=/opt/app MODEL_PROVIDER=openai LEGAL_HELPER_LEARNING=0 \
-    LEGAL_HELPER_ENABLE_WEB_SEARCH=0 LEGAL_HELPER_ENABLE_WEB_FETCH=0 \
+COPY container/config.yaml /usr/local/share/lawgent-defaults/config.yaml
+COPY container/mcp.json /usr/local/share/lawgent-defaults/mcp.json
+COPY container/bootstrap.py /usr/local/bin/lawgent-bootstrap.py
+ENV PYTHONPATH=/opt/app LEGAL_HELPER_CONFIG_DIR=/data/config \
     LEGAL_HELPER_OUTPUTS_DIR=/data/outputs LEGAL_HELPER_STATE_DIR=/data/state \
     LEGAL_HELPER_LOGS_DIR=/data/logs
 ENV PATH="/opt/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
@@ -59,5 +63,5 @@ WORKDIR /opt/app
 USER 10001:10001
 EXPOSE 8010
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 CMD ["python", "/usr/local/bin/healthcheck.py"]
-ENTRYPOINT ["/usr/bin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--", "python", "/usr/local/bin/lawgent-bootstrap.py"]
 CMD ["python", "-m", "legal_helper", "serve", "--host", "0.0.0.0", "--port", "8010"]

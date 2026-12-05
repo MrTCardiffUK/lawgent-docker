@@ -52,8 +52,38 @@ The packaging config uses UK jurisdiction, English and OSCOLA. Claude subscripti
 
 Graphviz, LibreOffice, Poppler, Tesseract, fonts, FFmpeg and WeasyPrint system libraries are baked in for common document operations. Optional D2/Mermaid rendering, external ppt-master skills, local embedding/RAG models, custom MCP servers and Claude Code subscription workflows are outside this remote-only profile. They are not silently installed at startup. Add any needed optional tools in a reviewed derived image, not a startup command. Some tools may report unavailable until their optional service or package is configured.
 
-State, logs, outputs and caches persist in `/data`. Mount a reviewed custom config at `/opt/app/config.yaml:ro` if overriding packaging defaults; keep secrets in runtime configuration. Legal outputs require human review; packaging does not change upstream's accuracy limitations.
+State, logs, outputs and caches persist in `/data`. Mount a writable configuration directory at `/config` and set `LEGAL_HELPER_CONFIG_DIR=/config` to manage your settings; keep secrets in runtime configuration. Legal outputs require human review; packaging does not change upstream's accuracy limitations.
 
 Upstream's browser UI references Google Fonts (including Material Symbols). The container serves its compiled application scripts and styles locally, but the browser needs access to `fonts.googleapis.com` and `fonts.gstatic.com` for those fonts/icons. Offline startup does not imply a fully offline browser experience. No inference settings are sent to these font services by the packaging.
 
 The image already starts through Tini. Do not add Compose `init: true`: some NAS hosts cannot execute Docker's injected init binary.
+
+## Persistent configuration and first start
+
+The image now creates missing editable files from bundled defaults at startup, without internet access. Existing files are never overwritten, even after an image upgrade. Startup fails with a clear error if a configuration filename is a directory or the configuration directory is not writable.
+
+`compose.yaml` uses separate named `config` and `data` volumes. For a NAS, use `compose.nas.yaml`, which maps:
+
+```text
+/volume1/Docker/lawgent/config/ -> /config
+/volume1/Docker/lawgent/data/   -> /data
+```
+
+Set `LAWGENT_ROOT` if your parent folder differs. Pre-create the two NAS folders and grant UID/GID **10001:10001** write access; the service remains non-root and does not recursively change NAS ownership. Do not mount an individual config file. The configuration directory must be writable for first-start initialization.
+
+Generated files:
+
+| File | Purpose |
+| --- | --- |
+| `config.yaml` | Provider defaults, jurisdiction, language, citations, verification and learning behaviour |
+| `mcp.json` | External MCP server definitions; initially empty |
+| `.env` | Optional runtime environment settings; initially comments only |
+| `api_key` | Optional `KEY=value` credentials; initially comments only, mode 0600 |
+
+`.env` is a hidden file and also created with mode 0600. Portainer variables remain supported and take precedence over `.env`; API credentials use process environment, then `api_key`, then `.env`. Never commit populated files. Image behaviour defaults for learning and hosted search now live in `config.yaml`, so they can be edited there unless explicitly overridden in Portainer. Output/state/log paths remain under `/data`.
+
+Restart the container after edits. Changing the config does not retroactively replace settings saved on existing chats; start a new chat to use updated defaults. The main and fast-model connection settings still support environment overrides.
+
+For existing stacks without a new mount, configuration is initialized in `/data/config`, keeping the image usable with the existing `/data` volume alone. To move to the recommended separate config mount, copy those files to the NAS `config/` folder first and set `LEGAL_HELPER_CONFIG_DIR=/config`. If you previously mounted `/opt/app/config.yaml`, copy that file into the new folder as `config.yaml` and remove the old file mount before upgrading. Back up data before changing data-volume mappings.
+
+Application source, built-in skills, playbooks and domain packs stay in the image. They are not user configuration and continue updating with the image. Optional external skill locations can be specified with `LEGAL_HELPER_SKILL_ROOTS`; installing their dependencies is outside this base image. Merely listing a custom MCP command does not install it.
