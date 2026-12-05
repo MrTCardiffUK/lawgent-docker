@@ -87,3 +87,59 @@ Restart the container after edits. Changing the config does not retroactively re
 For existing stacks without a new mount, configuration is initialized in `/data/config`, keeping the image usable with the existing `/data` volume alone. To move to the recommended separate config mount, copy those files to the NAS `config/` folder first and set `LEGAL_HELPER_CONFIG_DIR=/config`. If you previously mounted `/opt/app/config.yaml`, copy that file into the new folder as `config.yaml` and remove the old file mount before upgrading. Back up data before changing data-volume mappings.
 
 Application source, built-in skills, playbooks and domain packs stay in the image. They are not user configuration and continue updating with the image. Optional external skill locations can be specified with `LEGAL_HELPER_SKILL_ROOTS`; installing their dependencies is outside this base image. Merely listing a custom MCP command does not install it.
+
+
+## Local LLM function calling and external MCP
+
+For an OpenAI-compatible server without hosted tool discovery, add these entries
+under the service's `environment` in Portainer:
+
+```yaml
+LEGAL_HELPER_DEFER_TOOLS: "0"
+LEGAL_HELPER_AUTHOR_MCP: "1"
+LEGAL_HELPER_MCP_ALLOWLIST: "search_rotation__search_web,search_rotation__fetch_url,national_archives__*"
+LEGAL_HELPER_ENABLE_WEB_SEARCH: "0"
+LEGAL_HELPER_ENABLE_WEB_FETCH: "0"
+```
+
+Register your existing HTTP MCP servers in `/config/mcp.json` (on the NAS,
+`/volume1/Docker/lawgent/config/mcp.json`). Keep their exact server names consistent
+with the qualified tool names above. The native MCP client still handles discovery,
+authentication, schemas and calls. National Archives MCP supplies legislation,
+not case law. No private endpoints, models or credentials belong in the image.
+
+`LEGAL_HELPER_DEFER_TOOLS` defaults to `1`: upstream provider-native discovery is
+unchanged. Setting it to `0` sends full function schemas directly, removes deferred
+loading metadata and native tool-search entries, and adjusts the author prompt.
+This increases request/context size. The server must support the existing OpenAI
+Responses API and structured function calls; this is not a Chat Completions adapter.
+`LEGAL_HELPER_AUTHOR_MCP` defaults to `0`; enabling it adds visible MCP functions to
+the main author. Jurisdiction and domain-pack visibility still apply.
+
+`LEGAL_HELPER_MCP_ALLOWLIST` is an additional, case-sensitive comma-separated glob
+filter on qualified MCP names. Unset preserves upstream access; explicitly empty
+allows none. `*` matches any sequence. Specialists must also pass their existing
+skill `allowed_connectors` policy; the global list never grants a blocked skill
+permission. To enable a particular specialist, deliberately configure its own
+skill permissions too. A general-answer specialist does not inherit main-agent MCP
+access. Existing separate fast-model URL/key/model settings are unchanged.
+
+The changes are isolated in `container/local_compat.py` and
+`container/patch_local_compat.py`, separately from configuration, model-list and
+fast-endpoint patches. Each patch fails the build when an upstream anchor changes,
+so scheduled updates cannot silently drop compatibility. Regression tests exercise
+actual patched modules, MCP dispatch and permission intersections without network.
+Live MCP/model acceptance must additionally be checked against your deployment;
+CI fixtures alone do not prove source availability or model quality.
+
+Use `compose.local.yaml` for the complete NAS stack with these settings enabled.
+`HOST_PORT` defaults to 8010; set it to your existing published port if different.
+
+For live acceptance, run `tests/live_local.py` inside the deployed container with
+its existing runtime configuration (`docker exec -i CONTAINER python < tests/live_local.py`).
+It makes real model/MCP calls for web search, page retrieval, UK legislation and
+citation verification. Citation checking requires the quotation and primary-source
+URL in retrieved evidence. It fails if the model does not execute the required
+tools. Output contains check/tool names only. This test is opt-in and never runs
+in public CI or embeds deployment credentials. Review the answer quality as well;
+passing tool execution is not a guarantee of legal accuracy.

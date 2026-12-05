@@ -6,6 +6,8 @@ services:
       - "${BIND_ADDRESS:?Set your NAS LAN IP}:8010:8010"
     environment:
       LEGAL_HELPER_CONFIG_DIR: /config
+      LEGAL_HELPER_DEFER_TOOLS: "${LEGAL_HELPER_DEFER_TOOLS:-1}"
+      LEGAL_HELPER_AUTHOR_MCP: "${LEGAL_HELPER_AUTHOR_MCP:-0}"
       OPENAI_BASE_URL: ${OMLX_BASE_URL:?Set OMLX_BASE_URL in Portainer}
       OPENAI_API_KEY: ${OMLX_API_KEY:?Set OMLX_API_KEY in Portainer}
       OPENAI_MODEL: ${OMLX_MODEL:?Set OMLX_MODEL in Portainer}
