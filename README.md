@@ -131,3 +131,15 @@ so scheduled updates cannot silently drop compatibility. Regression tests exerci
 actual patched modules, MCP dispatch and permission intersections without network.
 Live MCP/model acceptance must additionally be checked against your deployment;
 CI fixtures alone do not prove source availability or model quality.
+
+Use `compose.local.yaml` for the complete NAS stack with these settings enabled.
+`HOST_PORT` defaults to 8010; set it to your existing published port if different.
+
+For live acceptance, run `tests/live_local.py` inside the deployed container with
+its existing runtime configuration (`docker exec -i CONTAINER python < tests/live_local.py`).
+It makes real model/MCP calls for web search, page retrieval, UK legislation and
+citation verification. Citation checking requires the quotation and primary-source
+URL in retrieved evidence. It fails if the model does not execute the required
+tools. Output contains check/tool names only. This test is opt-in and never runs
+in public CI or embeds deployment credentials. Review the answer quality as well;
+passing tool execution is not a guarantee of legal accuracy.
