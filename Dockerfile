@@ -22,9 +22,12 @@ WORKDIR /opt/app
 COPY container/patch_fast_endpoint.py /tmp/patch_fast_endpoint.py
 COPY container/patch_runtime_models.py /tmp/patch_runtime_models.py
 COPY container/patch_config_directory.py /tmp/patch_config_directory.py
+COPY container/local_compat.py /opt/app/legal_helper/local_compat.py
+COPY container/patch_local_compat.py /tmp/patch_local_compat.py
 RUN python /tmp/patch_fast_endpoint.py /opt/app \
  && python /tmp/patch_runtime_models.py /opt/app \
- && python /tmp/patch_config_directory.py /opt/app
+ && python /tmp/patch_config_directory.py /opt/app \
+ && python /tmp/patch_local_compat.py /opt/app
 RUN pip install --upgrade pip setuptools wheel \
  && pip install torch --index-url https://download.pytorch.org/whl/cpu \
  && pip freeze | grep '^torch==' > /tmp/cpu-constraints.txt \
@@ -32,7 +35,9 @@ RUN pip install --upgrade pip setuptools wheel \
  && pip check \
  && pip freeze > /opt/dependencies.txt
 COPY tests/fast_endpoint.py /tmp/fast_endpoint.py
-RUN PYTHONPATH=/opt/app python /tmp/fast_endpoint.py
+COPY tests/local_compat.py /tmp/local_compat_tests.py
+RUN PYTHONPATH=/opt/app python /tmp/fast_endpoint.py \
+ && PYTHONPATH=/opt/app python /tmp/local_compat_tests.py
 
 FROM ${PYTHON_IMAGE} AS runtime
 ARG UPSTREAM_REF=070f1a08d6d300ee532d7c019371978f2b9ad0e8
